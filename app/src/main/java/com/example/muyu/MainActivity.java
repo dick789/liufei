@@ -64,7 +64,8 @@ public class MainActivity extends Activity {
         public void run() {
             if (!autoRunning) return;
 
-            registerHits(500);
+            registerHits(10000000
+                            );
 
             handler.postDelayed(this, 1000);
         }
