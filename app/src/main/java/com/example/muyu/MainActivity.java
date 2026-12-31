@@ -1,55 +1,70 @@
+
 package com.example.muyu;
 
-import android.app.*;
-import android.os.*;
-import android.media.*;
+import android.app.Activity;
+import android.app.AlertDialog;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
+import android.media.AudioTrack;
+import android.media.AudioFormat;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.*;
+import android.view.animation.ScaleAnimation;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.text.SimpleDateFormat;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Random;
 
 public class MainActivity extends Activity {
 
-    private final Handler handler =
-            new Handler(Looper.getMainLooper());
-
-    private Random random = new Random();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Random random = new Random();
 
     private android.content.SharedPreferences prefs;
 
-    private TextView countView;
+    private TextView totalView;
+    private TextView hitView;
     private TextView sessionView;
-    private TextView effectView;
+    private TextView scoreView;
     private TextView statusView;
+    private TextView criticalView;
+    private TextView woodButton;
 
-    private Button autoButton;
-
-    private long totalCount = 0;
-    private long sessionScore = 0;
-    private long sessionClicks = 0;
+    private long totalPoints = 0;
+    private long totalHits = 0;
+    private long sessionHits = 0;
+    private long sessionPoints = 0;
+    private long sessionCriticals = 0;
 
     private boolean autoRunning = false;
-    private boolean sessionSaved = false;
+    private boolean sessionSaved = true;
 
-    private AudioTrack audioTrack;
+    private JSONArray records = new JSONArray();
 
-    private final int BG = Color.rgb(25, 23, 20);
-    private final int GOLD = Color.rgb(218, 175, 79);
-    private final int WHITE = Color.WHITE;
+    private static final int GOLD = Color.rgb(255, 204, 90);
+    private static final int DARK = Color.rgb(15, 15, 19);
+    private static final int CARD = Color.rgb(31, 29, 34);
 
     private final Runnable autoTask = new Runnable() {
         @Override
         public void run() {
             if (!autoRunning) return;
 
-            registerHit();
+            registerHits(500);
 
             handler.postDelayed(this, 1000);
         }
@@ -59,327 +74,260 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        prefs = getSharedPreferences("muyu_data", MODE_PRIVATE);
 
-        prefs = getSharedPreferences(
-                "muyu_data",
-                MODE_PRIVATE
-        );
+        totalPoints = prefs.getLong("total_points", 0);
+        totalHits = prefs.getLong("total_hits", 0);
 
-        totalCount = prefs.getLong("total", 0);
+        try {
+            records = new JSONArray(
+                    prefs.getString("records", "[]")
+            );
+        } catch (Exception e) {
+            records = new JSONArray();
+        }
 
-        buildUI();
+        buildInterface();
         updateUI();
     }
 
-    private int dp(int value) {
-        return (int) (
-                value * getResources()
-                .getDisplayMetrics().density
-        );
-    }
-
-    private TextView makeText(
-            String value,
-            int size,
-            int color,
-            boolean bold
-    ) {
-        TextView text = new TextView(this);
-
-        text.setText(value);
-        text.setTextSize(size);
-        text.setTextColor(color);
-        text.setGravity(Gravity.CENTER);
-
-        if (bold) {
-            text.setTypeface(
-                    null,
-                    android.graphics.Typeface.BOLD
-            );
-        }
-
-        return text;
-    }
-
-    private Button makeButton(
-            String value,
-            int color
-    ) {
-        Button button = new Button(this);
-
-        button.setText(value);
-        button.setTextSize(17);
-        button.setAllCaps(false);
-        button.setTextColor(Color.BLACK);
-
-        GradientDrawable shape =
-                new GradientDrawable();
-
-        shape.setColor(color);
-        shape.setCornerRadius(dp(16));
-
-        button.setBackground(shape);
-
-        return button;
-    }
-
-    private void addSpace(
-            LinearLayout parent,
-            int height
-    ) {
-        View space = new View(this);
-
-        parent.addView(
-                space,
-                new LinearLayout.LayoutParams(
-                        1,
-                        dp(height)
-                )
-        );
-    }
-
-    private void buildUI() {
+    private void buildInterface() {
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(DARK);
 
         LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(20), dp(25), dp(20), dp(25));
 
-        root.setOrientation(
-                LinearLayout.VERTICAL
-        );
-
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(
-                dp(22),
-                dp(25),
-                dp(22),
-                dp(25)
-        );
-
-        root.setBackgroundColor(BG);
-
-        scroll.setFillViewport(true);
         scroll.addView(root);
-
         setContentView(scroll);
 
-        TextView title = makeText(
-                "电子刘菲",
-                30,
-                GOLD,
-                true
-        );
+        TextView title = new TextView(this);
+        title.setText("死菲大师");
+        title.setTextColor(GOLD);
+        title.setTextSize(29);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title, matchWrap());
 
-        root.addView(title);
+        TextView subtitle = new TextView(this);
+        subtitle.setText("操你妈逼· 刘菲死了");
+        subtitle.setTextColor(Color.LTGRAY);
+        subtitle.setTextSize(14);
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setPadding(0, dp(8), 0, dp(25));
+        root.addView(subtitle, matchWrap());
 
-        addSpace(root, 25);
+        LinearLayout stats = new LinearLayout(this);
+        stats.setOrientation(LinearLayout.VERTICAL);
+        stats.setPadding(dp(15), dp(15), dp(15), dp(15));
+        stats.setBackground(roundBackground(CARD, 18));
 
-        countView = makeText(
-                "0",
-                58,
-                GOLD,
-                true
-        );
+        root.addView(stats, matchWrap());
 
-        root.addView(countView);
+        totalView = makeText("累计死菲：0", 25, GOLD, true);
+        hitView = makeText("累计操菲：0 次", 17, Color.WHITE, false);
+        sessionView = makeText("本次死全：0 次", 17, Color.WHITE, false);
+        scoreView = makeText("本次操全：0", 17, Color.WHITE, false);
+        criticalView = makeText("本次死崔经纬：0 次", 15, GOLD, false);
 
-        TextView label = makeText(
-                "累计死菲次数",
-                15,
-                WHITE,
-                false
-        );
+        stats.addView(totalView);
+        stats.addView(hitView);
+        stats.addView(sessionView);
+        stats.addView(scoreView);
+        stats.addView(criticalView);
 
-        root.addView(label);
+        statusView = makeText("自动死菲：未开启", 15, Color.LTGRAY, false);
+        statusView.setGravity(Gravity.CENTER);
+        statusView.setPadding(0, dp(20), 0, dp(12));
+        root.addView(statusView, matchWrap());
 
-        addSpace(root, 12);
+        woodButton = new TextView(this);
+        woodButton.setText("杀");
+        woodButton.setTextColor(Color.rgb(255, 230, 170));
+        woodButton.setTextSize(54);
+        woodButton.setTypeface(Typeface.DEFAULT_BOLD);
+        woodButton.setGravity(Gravity.CENTER);
+        woodButton.setBackground(roundBackground(
+                Color.rgb(112, 62, 35), 100
+        ));
 
-        sessionView = makeText(
-                "本次死菲：0",
-                15,
-                Color.LTGRAY,
-                false
-        );
+        LinearLayout.LayoutParams woodParams =
+                new LinearLayout.LayoutParams(dp(190), dp(190));
+        woodParams.gravity = Gravity.CENTER;
+        woodParams.topMargin = dp(10);
+        woodParams.bottomMargin = dp(25);
 
-        root.addView(sessionView);
+        root.addView(woodButton, woodParams);
 
-        effectView = makeText(
-                "",
-                22,
-                GOLD,
-                true
-        );
-
-        root.addView(effectView);
-
-        addSpace(root, 25);
-
-        Button hitButton = makeButton(
-                "死菲数量  +1",
-                GOLD
-        );
-
-        LinearLayout.LayoutParams hitParams =
-                new LinearLayout.LayoutParams(
-                        -1,
-                        dp(75)
-                );
-
-        root.addView(hitButton, hitParams);
-
-        hitButton.setOnClickListener(v -> {
-            registerHit();
+        woodButton.setOnClickListener(v -> {
+            registerHits(1);
+            animateWood();
+            playWoodSound();
         });
 
-        addSpace(root, 15);
-
-        autoButton = makeButton(
-                "开始自动死菲",
-                Color.rgb(100, 190, 110)
-        );
-
-        root.addView(
-                autoButton,
-                new LinearLayout.LayoutParams(
-                        -1,
-                        dp(58)
-                )
-        );
+        Button autoButton = makeButton("开启自动死菲（500次/秒）");
+        root.addView(autoButton, buttonParams());
 
         autoButton.setOnClickListener(v -> {
             if (autoRunning) {
                 stopAuto();
+                autoButton.setText("开启自动死菲（500次/秒）");
             } else {
                 startAuto();
+                autoButton.setText("暂停自动死菲");
             }
         });
 
-        addSpace(root, 12);
+        Button saveButton = makeButton("保存本次记录");
+        root.addView(saveButton, buttonParams());
+        saveButton.setOnClickListener(v -> saveSession());
 
-        statusView = makeText(
-                "自动死菲：未启动",
-                13,
-                Color.LTGRAY,
-                false
-        );
+        Button historyButton = makeButton("查看历史记录");
+        root.addView(historyButton, buttonParams());
+        historyButton.setOnClickListener(v -> showHistory());
 
-        root.addView(statusView);
+        Button rankButton = makeButton("本地死菲排行榜");
+        root.addView(rankButton, buttonParams());
+        rankButton.setOnClickListener(v -> showRanking());
 
-        addSpace(root, 20);
+        Button clearButton = makeButton("清零累计死菲");
+        root.addView(clearButton, buttonParams());
+        clearButton.setOnClickListener(v -> confirmClear());
 
-        LinearLayout row = new LinearLayout(this);
-
-        row.setOrientation(
-                LinearLayout.HORIZONTAL
-        );
-
-        Button historyButton = makeButton(
-                "死菲记录",
-                Color.rgb(210, 210, 210)
-        );
-
-        Button rankingButton = makeButton(
-                "死菲榜",
-                Color.rgb(210, 210, 210)
-        );
-
-        row.addView(
-                historyButton,
-                new LinearLayout.LayoutParams(
-                        0,
-                        dp(55),
-                        1
-                )
-        );
-
-        row.addView(
-                rankingButton,
-                new LinearLayout.LayoutParams(
-                        0,
-                        dp(55),
-                        1
-                )
-        );
-
-        root.addView(row);
-
-        historyButton.setOnClickListener(v -> {
-            showRecords(false);
-        });
-
-        rankingButton.setOnClickListener(v -> {
-            showRecords(true);
-        });
-
-        addSpace(root, 15);
-
-        Button resetButton = makeButton(
-                "清零累计死菲",
-                Color.rgb(180, 95, 85)
-        );
-
-        root.addView(
-                resetButton,
-                new LinearLayout.LayoutParams(
-                        -1,
-                        dp(52)
-                )
-        );
-
-        resetButton.setOnClickListener(v -> {
-            confirmReset();
-        });
+        TextView footer = new TextView(this);
+        footer.setText("自动死菲每秒计算 500 次敲击");
+        footer.setTextColor(Color.GRAY);
+        footer.setTextSize(12);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(0, dp(20), 0, dp(5));
+        root.addView(footer, matchWrap());
     }
 
-    private void registerHit() {
+    private TextView makeText(
+            String text, int size, int color, boolean bold) {
 
-        long gained = 1;
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setPadding(0, dp(7), 0, dp(7));
 
-        sessionClicks++;
-
-        // 5% 概率触发暴击，额外增加 10
-        boolean critical =
-                random.nextInt(100) < 5;
-
-        if (critical) {
-            gained += 10;
+        if (bold) {
+            view.setTypeface(Typeface.DEFAULT_BOLD);
         }
 
-        totalCount += gained;
-        sessionScore += gained;
+        return view;
+    }
+
+    private Button makeButton(String text) {
+
+        Button button = new Button(this);
+        button.setText(text);
+        button.setTextSize(15);
+        button.setTextColor(Color.WHITE);
+        button.setAllCaps(false);
+        button.setBackground(roundBackground(
+                Color.rgb(116, 75, 43), 14
+        ));
+
+        return button;
+    }
+
+    private LinearLayout.LayoutParams buttonParams() {
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(53)
+                );
+
+        params.topMargin = dp(7);
+        params.bottomMargin = dp(7);
+
+        return params;
+    }
+
+    private LinearLayout.LayoutParams matchWrap() {
+
+        return new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+    }
+
+    private GradientDrawable roundBackground(int color, int radius) {
+
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+
+        return drawable;
+    }
+
+    private int dp(float value) {
+        return (int) (value * getResources()
+                .getDisplayMetrics().density + 0.5f);
+    }
+
+    private void registerHits(int amount) {
+
+        if (amount <= 0) return;
+
+        long gained = amount;
+        long criticals = 0;
+
+        for (int i = 0; i < amount; i++) {
+            if (random.nextInt(100) < 5) {
+                gained += 10;
+                criticals++;
+            }
+        }
+
+        sessionHits += amount;
+        totalHits += amount;
+
+        sessionPoints += gained;
+        totalPoints += gained;
+
+        sessionCriticals += criticals;
 
         sessionSaved = false;
 
         prefs.edit()
-                .putLong("total", totalCount)
+                .putLong("total_points", totalPoints)
+                .putLong("total_hits", totalHits)
                 .apply();
 
         updateUI();
 
-        playWoodSound();
-        animateCount();
-
-        if (critical) {
-            showCritical();
+        if (criticals > 0) {
+            criticalView.setText(
+                    "本次操全：" + sessionCriticals + " 次"
+            );
         }
     }
 
     private void updateUI() {
 
-        countView.setText(
-                String.format(
-                        Locale.getDefault(),
-                        "%,d",
-                        totalCount
-                )
-        );
+        if (totalView == null) return;
 
-        sessionView.setText(
-                "本次死菲：" + sessionClicks
-                + "    本次死全：" + sessionScore
-        );
+        totalView.setText("累计死菲：" + totalPoints);
+        hitView.setText("累计死菲：" + totalHits + " 次");
+        sessionView.setText("本次死菲：" + sessionHits + " 次");
+        scoreView.setText("本次操全：" + sessionPoints);
+        criticalView.setText("本次杀全：" + sessionCriticals + " 次");
+
+        if (statusView != null) {
+            statusView.setText(
+                    autoRunning
+                            ? "自动死菲：运行中，每秒500次"
+                            : "自动死菲：未开启"
+            );
+        }
     }
 
     private void startAuto() {
@@ -388,79 +336,64 @@ public class MainActivity extends Activity {
 
         autoRunning = true;
 
-        autoButton.setText(
-                "暂停自动死菲"
-        );
+        statusView.setText("自动死菲：运行中，每秒500次");
 
-        statusView.setText(
-                "自动死菲：运行中，每秒一次"
-        );
-
-        handler.postDelayed(
-                autoTask,
-                1000
-        );
+        handler.removeCallbacks(autoTask);
+        handler.postDelayed(autoTask, 1000);
     }
 
     private void stopAuto() {
 
         autoRunning = false;
-
         handler.removeCallbacks(autoTask);
 
-        autoButton.setText(
-                "开始自动死菲"
+        statusView.setText("自动死菲：已暂停");
+
+        saveSession();
+    }
+
+    private void animateWood() {
+
+        if (woodButton == null) return;
+
+        ScaleAnimation animation = new ScaleAnimation(
+                1f, 0.90f,
+                1f, 0.90f,
+                ScaleAnimation.RELATIVE_TO_SELF, 0.5f,
+                ScaleAnimation.RELATIVE_TO_SELF, 0.5f
         );
 
-        statusView.setText(
-                "自动死菲：已暂停"
-        );
+        animation.setDuration(80);
+        animation.setRepeatCount(1);
+        animation.setRepeatMode(ScaleAnimation.REVERSE);
+
+        woodButton.startAnimation(animation);
     }
 
     private void playWoodSound() {
 
         try {
             final int sampleRate = 22050;
-            final int length = 2800;
-
+            final int length = 3000;
             short[] samples = new short[length];
 
             for (int i = 0; i < length; i++) {
 
                 double t = i / (double) sampleRate;
 
-                double decay = Math.exp(-25 * t);
+                double envelope = Math.exp(-t * 35);
 
                 double wave =
-                        0.65 * Math.sin(2 * Math.PI * 330 * t)
-                        + 0.25 * Math.sin(2 * Math.PI * 660 * t)
-                        + 0.10 * Math.sin(2 * Math.PI * 990 * t);
-
-                double noise = 0;
-
-                if (i < 150) {
-                    noise =
-                            (random.nextDouble() * 2 - 1)
-                            * 0.10
-                            * Math.exp(-i / 25.0);
-                }
-
-                double value =
-                        (wave * decay + noise) * 0.8;
+                        Math.sin(2 * Math.PI * 180 * t) * 0.65
+                        + Math.sin(2 * Math.PI * 320 * t) * 0.25
+                        + Math.sin(2 * Math.PI * 90 * t) * 0.10;
 
                 samples[i] = (short) (
-                        Math.max(-1, Math.min(1, value))
-                        * Short.MAX_VALUE
+                        wave * envelope * 12000
                 );
             }
 
-            if (audioTrack != null) {
-                audioTrack.stop();
-                audioTrack.release();
-                audioTrack = null;
-            }
-
-            audioTrack = new AudioTrack(
+            final AudioTrack track = new AudioTrack(
                     AudioManager.STREAM_MUSIC,
                     sampleRate,
                     AudioFormat.CHANNEL_OUT_MONO,
@@ -469,250 +402,194 @@ public class MainActivity extends Activity {
                     AudioTrack.MODE_STATIC
             );
 
-            audioTrack.write(
-                    samples,
-                    0,
-                    samples.length
-            );
-
-            audioTrack.play();
-
-            AudioTrack current = audioTrack;
+            track.write(samples, 0, samples.length);
+            track.play();
 
             handler.postDelayed(() -> {
-                if (audioTrack == current) {
-                    current.release();
-                    audioTrack = null;
+                try {
+                    track.stop();
+                    track.release();
+                } catch (Exception ignored) {
                 }
-            }, 200);
+            }, 250);
 
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
-
-    private void animateCount() {
-
-        countView.animate().cancel();
-
-        countView.setScaleX(1f);
-        countView.setScaleY(1f);
-
-        countView.animate()
-                .scaleX(1.15f)
-                .scaleY(1.15f)
-                .setDuration(90)
-                .withEndAction(() -> {
-                    countView.animate()
-                            .scaleX(1f)
-                            .scaleY(1f)
-                            .setDuration(90)
-                            .start();
-                })
-                .start();
-    }
-
-    private void showCritical() {
-
-        effectView.setText("暴力死菲！+10");
-
-        effectView.setAlpha(1f);
-        effectView.setTranslationY(0);
-
-        effectView.animate().cancel();
-
-        effectView.animate()
-                .translationY(-dp(25))
-                .alpha(0f)
-                .setDuration(800)
-                .withEndAction(() -> {
-                    effectView.setText("");
-                    effectView.setAlpha(1f);
-                    effectView.setTranslationY(0);
-                })
-                .start();
-    }
-
-    private JSONArray readArray(String key) {
-
-        try {
-            return new JSONArray(
-                    prefs.getString(key, "[]")
-            );
-        } catch (Exception e) {
-            return new JSONArray();
+        } catch (Exception ignored) {
         }
     }
 
     private void saveSession() {
 
-        if (sessionClicks == 0 || sessionSaved) {
+        if (sessionSaved || sessionHits == 0) {
+            Toast.makeText(
+                    this, "没有新的记录需要保存",
+                    Toast.LENGTH_SHORT
+            ).show();
             return;
         }
 
         try {
+            JSONObject item = new JSONObject();
 
-            JSONObject record = new JSONObject();
+            item.put("hits", sessionHits);
+            item.put("points", sessionPoints);
+            item.put("criticals", sessionCriticals);
+            item.put("time", System.currentTimeMillis());
 
-            String time = new SimpleDateFormat(
-                    "yyyy-MM-dd HH:mm",
-                    Locale.getDefault()
-            ).format(new Date());
-
-            record.put("time", time);
-            record.put("score", sessionScore);
-            record.put("clicks", sessionClicks);
-
-            JSONArray history = readArray("history");
-
-            history.put(record);
-
-            while (history.length() > 30) {
-                history.remove(0);
-            }
-
-            JSONArray oldRanking =
-                    readArray("ranking");
-
-            ArrayList<JSONObject> list =
-                    new ArrayList<>();
-
-            for (int i = 0;
-                 i < oldRanking.length();
-                 i++) {
-
-                JSONObject obj =
-                        oldRanking.optJSONObject(i);
-
-                if (obj != null) {
-                    list.add(obj);
-                }
-            }
-
-            list.add(record);
-
-            list.sort((a, b) ->
-                    Long.compare(
-                            b.optLong("score"),
-                            a.optLong("score")
-                    )
-            );
-
-            JSONArray ranking = new JSONArray();
-
-            for (int i = 0;
-                 i < Math.min(10, list.size());
-                 i++) {
-
-                ranking.put(list.get(i));
-            }
+            records.put(item);
 
             prefs.edit()
-                    .putString("history", history.toString())
-                    .putString("ranking", ranking.toString())
+                    .putString("records", records.toString())
                     .apply();
 
             sessionSaved = true;
 
+            Toast.makeText(
+                    this, "本次记录已保存",
+                    Toast.LENGTH_SHORT
+            ).show();
+
         } catch (Exception e) {
-            e.printStackTrace();
+            Toast.makeText(
+                    this, "保存失败",
+                    Toast.LENGTH_SHORT
+            ).show();
         }
     }
 
-    private void showRecords(boolean rankingMode) {
-
-        String key = rankingMode
-                ? "ranking"
-                : "history";
-
-        JSONArray records = readArray(key);
-
-        StringBuilder message = new StringBuilder();
+    private void showHistory() {
 
         if (records.length() == 0) {
+            new AlertDialog.Builder(this)
+                    .setTitle("历史记录")
+                    .setMessage("暂时没有历史记录")
+                    .setPositiveButton("确定", null)
+                    .show();
+            return;
+        }
 
-            message.append("暂时没有记录。");
+        StringBuilder text = new StringBuilder();
 
-        } else {
+        for (int i = records.length() - 1; i >= 0; i--) {
 
-            for (int n = 0;
-                 n < records.length();
-                 n++) {
+            JSONObject item = records.optJSONObject(i);
 
-                int i = rankingMode
-                        ? n
-                        : records.length() - 1 - n;
+            if (item == null) continue;
 
-                JSONObject item =
-                        records.optJSONObject(i);
+            text.append("第 ")
+                    .append(i + 1)
+                    .append(" 次记录\n");
 
-                if (item == null) continue;
+            text.append("死菲：")
+                    .append(item.optLong("hits"))
+                    .append(" 次\n");
 
-                message.append(n + 1)
-                        .append(". ")
-                        .append(item.optString("time"))
-                        .append("\n死菲：")
-                        .append(item.optLong("clicks"))
-                        .append(" 次")
-                        .append("    死全：")
-                        .append(item.optLong("score"))
-                        .append("\n\n");
-            }
+            text.append("死全：")
+                    .append(item.optLong("points"))
+                    .append("\n");
+
+            text.append("操菲：")
+                    .append(item.optLong("criticals"))
+                    .append(" 次\n\n");
         }
 
         new AlertDialog.Builder(this)
-                .setTitle(
-                        rankingMode
-                                ? "本地死菲榜 TOP 10"
-                                : "历史死菲记录"
-                )
-                .setMessage(message.toString())
+                .setTitle("死菲记录")
+                .setMessage(text.toString())
                 .setPositiveButton("关闭", null)
                 .show();
     }
 
-    private void confirmReset() {
+    private void showRanking() {
+
+        ArrayList<JSONObject> list = new ArrayList<>();
+
+        for (int i = 0; i < records.length(); i++) {
+            JSONObject item = records.optJSONObject(i);
+            if (item != null) list.add(item);
+        }
+
+        Collections.sort(list, new Comparator<JSONObject>() {
+            @Override
+            public int compare(JSONObject a, JSONObject b) {
+                return Long.compare(
+                        b.optLong("points"),
+                        a.optLong("points")
+                );
+            }
+        });
+
+        StringBuilder text = new StringBuilder();
+
+        int limit = Math.min(10, list.size());
+
+        for (int i = 0; i < limit; i++) {
+
+            JSONObject item = list.get(i);
+
+            text.append("第 ")
+                    .append(i + 1)
+                    .append(" 名：")
+                    .append(item.optLong("points"))
+                    .append(" 死菲\n");
+        }
+
+        if (limit == 0) {
+            text.append("还没有排行榜记录");
+        }
 
         new AlertDialog.Builder(this)
-                .setTitle("清零死菲数据")
-                .setMessage(
-                        "确定清零死菲次数和本次死全吗？"
-                        + "\n死菲记录及死菲榜会保留。"
-                )
-                .setNegativeButton("取消", null)
-                .setPositiveButton("确定", (d, w) -> {
+                .setTitle("本地死菲排行榜")
+                .setMessage(text.toString())
+                .setPositiveButton("关闭", null)
+                .show();
+    }
 
-                    totalCount = 0;
-                    sessionScore = 0;
-                    sessionClicks = 0;
+    private void confirmClear() {
+
+        new AlertDialog.Builder(this)
+                .setTitle("清零累计死菲")
+                .setMessage("确定清零累计死菲、累计死全和历史死菲吗？此操作无法撤销。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确定清零", (dialog, which) -> {
+
+                    stopAuto();
+
+                    totalPoints = 0;
+                    totalHits = 0;
+                    sessionHits = 0;
+                    sessionPoints = 0;
+                    sessionCriticals = 0;
+
+                    records = new JSONArray();
+                    sessionSaved = true;
 
                     prefs.edit()
-                            .putLong("total", 0)
+                            .clear()
                             .apply();
 
                     updateUI();
 
+                    Toast.makeText(
+                            this, "数据已清零",
+                            Toast.LENGTH_SHORT
+                    ).show();
                 })
                 .show();
     }
 
     @Override
-    protected void onDestroy() {
+    protected void onPause() {
+        super.onPause();
 
-        stopAuto();
-        saveSession();
-
-        if (audioTrack != null) {
-
-            try {
-                audioTrack.stop();
-                audioTrack.release();
-            } catch (Exception ignored) {
-            }
-
-            audioTrack = null;
+        if (autoRunning) {
+            stopAuto();
         }
+    }
 
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 }
+
